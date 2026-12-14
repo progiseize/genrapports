@@ -1,5 +1,19 @@
 # GenRapports
 
+### 2.0.0
+Réécriture complète. Dolibarr 18 minimum.
+
+* NEW - Les rapports sont calculés en lecture seule à partir du grand livre : plus aucune écriture fictive, plus de suppression des groupes personnalisés ni de modification du plan comptable
+* NEW - Bilan : les comptes TVA, 467 et 4513 sont classés selon le signe de leur solde, les clients et fournisseurs sont répartis par compte auxiliaire et le résultat de la période est intégré, le tout en mémoire
+* NEW - Contrôle d'équilibre du bilan et liste des comptes mouvementés qui ne sont dans aucun groupe
+* NEW - Export CSV calculé à la demande, par utilisateur : plus de fichiers communs dans documents/genrapports
+* NEW - Dolibarr 25+ : installation du compte de résultat et des SIG dans les rapports personnalisés de Dolibarr (plages de comptes, resynchronisation des groupes en liste figée)
+* NEW - Nettoyage de la 1.x : écritures fictives du grand livre, anciens groupes personnalisés, anciens exports
+* FIX - Sécurité : droits vérifiés avant toute action, jeton CSRF sur les actions de configuration, données filtrées sur l'entité courante, formules évaluées sans eval
+* FIX - Les colonnes mensuelles respectent la date de fin quand la période tient dans un mois
+* FIX - Calcul de l'exercice par défaut (mois de début d'exercice, années bissextiles)
+* REMOVE - Réglage du nombre de chiffres des comptes, droit « Lire » inutilisé, surcharges du grand livre pour Dolibarr 12 à 18
+
 ### 1.6.6
 * FIX - Remove old menu progiseize
 
