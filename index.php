@@ -53,41 +53,65 @@ if ($user->socid > 0 || !genrapportsHasRight('executer')) {
 
 // Les actions commencent par "display" : elles ne font que lire, Dolibarr ne demande pas de jeton en GET
 $action = GETPOST('action', 'aZ09');
+if (!in_array($action, array('display', 'displaycsv', 'displayaux'), true)) {
+	$action = 'display';
+}
 $report = GETPOST('report', 'aZ09');
 if (!GenRapportsTemplates::isReport($report)) {
 	$report = 'bilan';
 }
 $detail = GETPOST('detail', 'aZ09');
 if (!in_array($detail, array('no', 'yes', 'all'), true)) {
-	$detail = 'no';
+	$detail = 'yes';
 }
 
-$dateStart = dol_mktime(0, 0, 0, GETPOST('gr_startmonth', 'int'), GETPOST('gr_startday', 'int'), GETPOST('gr_startyear', 'int'), 'tzserver');
-$dateEnd = dol_mktime(23, 59, 59, GETPOST('gr_endmonth', 'int'), GETPOST('gr_endday', 'int'), GETPOST('gr_endyear', 'int'), 'tzserver');
+/**
+ * Date of a date field (YYYY-MM-DD)
+ *
+ * @param	string	$name	Name of the field
+ * @param	bool	$end	End of the day
+ * @return	int				Timestamp, 0 if empty or invalid
+ */
+function genrapportsGetDate($name, $end)
+{
+	$value = GETPOST($name, 'alphanohtml');
+	if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $reg) || !checkdate((int) $reg[2], (int) $reg[3], (int) $reg[1])) {
+		return 0;
+	}
+	return (int) dol_mktime($end ? 23 : 0, $end ? 59 : 0, $end ? 59 : 0, (int) $reg[2], (int) $reg[3], (int) $reg[1], 'tzserver');
+}
+
+// Raccourcis de période
+$fiscalmonth = getDolGlobalInt('SOCIETE_FISCAL_MONTH_START', 1);
+if ($fiscalmonth < 1 || $fiscalmonth > 12) {
+	$fiscalmonth = 1;
+}
+$fiscalyear = (int) date('Y');
+if ((int) date('n') < $fiscalmonth) {
+	$fiscalyear--;
+}
+$currentStart = dol_get_first_day($fiscalyear, $fiscalmonth, false);
+$previousStart = dol_get_first_day($fiscalyear - 1, $fiscalmonth, false);
+$lastmonth = dol_get_prev_month((int) date('n'), (int) date('Y'));
+$shortcuts = array(
+	'gr_quick_current' => array($currentStart, dol_time_plus_duree($currentStart, 1, 'y') - 1),
+	'gr_quick_previous' => array($previousStart, $currentStart - 1),
+	'gr_quick_lastmonth' => array(dol_get_first_day($lastmonth['year'], $lastmonth['month'], false), dol_get_last_day($lastmonth['year'], $lastmonth['month'], false)),
+);
+
+$dateStart = genrapportsGetDate('gr_start', false);
+$dateEnd = genrapportsGetDate('gr_end', true);
 if (empty($dateStart) || empty($dateEnd)) {
-	// Exercice en cours
-	$fiscalmonth = getDolGlobalInt('SOCIETE_FISCAL_MONTH_START', 1);
-	if ($fiscalmonth < 1 || $fiscalmonth > 12) {
-		$fiscalmonth = 1;
-	}
-	$year = (int) date('Y');
-	if ((int) date('n') < $fiscalmonth) {
-		$year--;
-	}
-	$dateStart = dol_get_first_day($year, $fiscalmonth, false);
-	$dateEnd = dol_time_plus_duree($dateStart, 1, 'y') - 1;
+	list($dateStart, $dateEnd) = $shortcuts['gr_quick_current'];
 }
 
-$generate = in_array($action, array('display', 'displaycsv', 'displayaux'), true);
 $error = 0;
-if ($generate) {
-	if ($dateEnd < $dateStart) {
-		$error++;
-		setEventMessages($langs->trans('gr_error_enddate_before_startdate'), null, 'errors');
-	} elseif ($dateEnd >= dol_time_plus_duree($dateStart, 1, 'y')) {
-		$error++;
-		setEventMessages($langs->trans('gr_error_morethan_oneyear'), null, 'errors');
-	}
+if ($dateEnd < $dateStart) {
+	$error++;
+	setEventMessages($langs->trans('gr_error_enddate_before_startdate'), null, 'errors');
+} elseif ($dateEnd >= dol_time_plus_duree($dateStart, 1, 'y')) {
+	$error++;
+	setEventMessages($langs->trans('gr_error_morethan_oneyear'), null, 'errors');
 }
 
 $reportlabels = array();
@@ -110,48 +134,51 @@ function genrapportsDisplayValue($amount, $row)
 	return empty($row['invert']) ? $amount : -$amount;
 }
 
+/**
+ * Amount formatted for the screen, a dash for zero
+ *
+ * @param	float	$amount		Amount
+ * @param	bool	$percent	Percentage
+ * @return	string				HTML
+ */
+function genrapportsFormat($amount, $percent = false)
+{
+	if (abs($amount) < 0.005) {
+		return '–';
+	}
+	$text = price($amount, 0, '', 1, -1, 2);
+	if (substr($text, 0, 1) == '-') {
+		$text = '−'.substr($text, 1);
+	}
+	return $text.($percent ? "\xc2\xa0%" : '');
+}
+
+/**
+ * Row of a report by code
+ *
+ * @param	array	$data	Report
+ * @param	string	$code	Code of the group
+ * @return	array|null
+ */
+function genrapportsRow($data, $code)
+{
+	foreach ($data['rows'] as $row) {
+		if ($row['code'] === (string) $code) {
+			return $row;
+		}
+	}
+	return null;
+}
+
 /*
  * Actions
  */
 
 $engine = new GenRapportsEngine($db);
-$data = false;
-if ($generate && !$error) {
-	$data = $engine->compute($report, $dateStart, $dateEnd, $detail);
-	if ($data === false) {
-		$error++;
-		setEventMessages($langs->trans('gr_error_compute').' '.$engine->error, null, 'errors');
-	}
-}
-
 $filesuffix = dol_print_date($dateStart, '%Y%m%d', 'tzserver').'-'.dol_print_date($dateEnd, '%Y%m%d', 'tzserver');
 
-// Export du rapport
-if ($action == 'displaycsv' && $data) {
-	$header = array($langs->transnoentitiesnoconv('Code'), $langs->transnoentitiesnoconv('gr_col_group'), $langs->transnoentitiesnoconv('Total'));
-	foreach ($data['periods'] as $period) {
-		$header[] = $langs->transnoentitiesnoconv('MonthShort'.sprintf('%02d', $period['month'])).' '.$period['year'];
-	}
-	$lines = array($header);
-	foreach ($data['rows'] as $row) {
-		$line = array($row['code'], genrapportsCsvText(html_entity_decode($row['label'], ENT_QUOTES, 'UTF-8')), genrapportsCsvAmount(genrapportsDisplayValue($row['total'], $row)));
-		foreach ($row['months'] as $amount) {
-			$line[] = genrapportsCsvAmount(genrapportsDisplayValue($amount, $row));
-		}
-		$lines[] = $line;
-		foreach ($row['accounts'] as $account) {
-			$line = array('', genrapportsCsvText('    '.trim($account['number'].' '.$account['label'])), genrapportsCsvAmount(genrapportsDisplayValue($account['total'], $row)));
-			foreach ($account['months'] as $amount) {
-				$line[] = genrapportsCsvAmount(genrapportsDisplayValue($amount, $row));
-			}
-			$lines[] = $line;
-		}
-	}
-	genrapportsSendCsv('genrapports-'.$report.'-'.$filesuffix.'.csv', $lines);
-}
-
-// Export d'une balance auxiliaire (bilan)
-if ($action == 'displayaux' && $data && $report == 'bilan') {
+// Export d'une balance auxiliaire (clients ou fournisseurs)
+if ($action == 'displayaux' && !$error) {
 	$aux = GETPOST('aux', 'aZ09');
 	if (isset(GenRapportsTemplates::$bilanSubledgers[$aux])) {
 		$balances = $engine->loadSubledgerBalances($aux, $dateStart, $dateEnd);
@@ -183,181 +210,352 @@ if ($action == 'displayaux' && $data && $report == 'bilan') {
 	}
 }
 
+$data = false;
+if (!$error) {
+	$data = $engine->compute($report, $dateStart, $dateEnd, $detail);
+	if ($data === false) {
+		$error++;
+		setEventMessages($langs->trans('gr_error_compute').' '.$engine->error, null, 'errors');
+	}
+}
+
+// Export du rapport
+if ($action == 'displaycsv' && $data) {
+	$header = array($langs->transnoentitiesnoconv('Code'), $langs->transnoentitiesnoconv('gr_col_group'), $langs->transnoentitiesnoconv('Total'));
+	foreach ($data['periods'] as $period) {
+		$header[] = $langs->transnoentitiesnoconv('MonthShort'.sprintf('%02d', $period['month'])).' '.$period['year'];
+	}
+	$lines = array($header);
+	foreach ($data['rows'] as $row) {
+		$line = array($row['code'], genrapportsCsvText(html_entity_decode($row['label'], ENT_QUOTES, 'UTF-8')), genrapportsCsvAmount(genrapportsDisplayValue($row['total'], $row)));
+		foreach ($row['months'] as $amount) {
+			$line[] = genrapportsCsvAmount(genrapportsDisplayValue($amount, $row));
+		}
+		$lines[] = $line;
+		foreach ($row['accounts'] as $account) {
+			$line = array('', genrapportsCsvText('    '.trim($account['number'].' '.$account['label'])), genrapportsCsvAmount(genrapportsDisplayValue($account['total'], $row)));
+			foreach ($account['months'] as $amount) {
+				$line[] = genrapportsCsvAmount(genrapportsDisplayValue($amount, $row));
+			}
+			$lines[] = $line;
+		}
+	}
+	genrapportsSendCsv('genrapports-'.$report.'-'.$filesuffix.'.csv', $lines);
+}
+
 /*
  * View
  */
 
-$form = new Form($db);
 $cssfile = '/genrapports/css/genrapports.css';
 $cssfile .= '?v='.((int) @filemtime(dol_buildpath($cssfile, 0)));
+$jsfile = '/genrapports/js/genrapports.js';
+$jsfile .= '?v='.((int) @filemtime(dol_buildpath($jsfile, 0)));
 
-llxHeader('', $langs->trans('gr_reports'), '', '', 0, 0, array(), array($cssfile));
+llxHeader('', $langs->trans('gr_reports'), '', '', 0, 0, array($jsfile), array($cssfile), '', 'mod-genrapports page-index');
 
-print load_fiche_titre($langs->trans('gr_index_title'), '', 'accounting');
+$params = array(
+	'report' => $report,
+	'detail' => $detail,
+	'gr_start' => dol_print_date($dateStart, '%Y-%m-%d', 'tzserver'),
+	'gr_end' => dol_print_date($dateEnd, '%Y-%m-%d', 'tzserver'),
+);
+$baseurl = $_SERVER['PHP_SELF'].'?'.http_build_query($params);
+$currency = $langs->getCurrencySymbol($conf->currency);
+$nbmonths = $data ? count($data['periods']) : 0;
 
-$head = genrapportsPrepareHead();
-print dol_get_fiche_head($head, 'index', '', -1);
+// Rapport également installé dans Dolibarr
+$nativeurl = '';
+if ($data && GenRapportsPack::isSupported() && isset(GenRapportsPack::NATIVE_REPORTS[$report])) {
+	$pack = new GenRapportsPack($db);
+	$nativeid = $pack->getReportId($report);
+	if ($nativeid > 0) {
+		$nativeurl = DOL_URL_ROOT.'/compta/resultat/result.php?'.http_build_query(array(
+			'id_report' => $nativeid,
+			'showaccountdetail' => $detail,
+			'date_startday' => dol_print_date($dateStart, '%d', 'tzserver'),
+			'date_startmonth' => dol_print_date($dateStart, '%m', 'tzserver'),
+			'date_startyear' => dol_print_date($dateStart, '%Y', 'tzserver'),
+			'date_endday' => dol_print_date($dateEnd, '%d', 'tzserver'),
+			'date_endmonth' => dol_print_date($dateEnd, '%m', 'tzserver'),
+			'date_endyear' => dol_print_date($dateEnd, '%Y', 'tzserver'),
+		));
+	}
+}
 
-print '<form method="GET" action="'.dol_escape_htmltag($_SERVER['PHP_SELF']).'" class="gr-form">';
+print '<div class="gr-app">';
+
+// Bandeau de titre
+print '<header class="gr-head">';
+print '<div class="gr-head-id">';
+print '<div class="gr-head-ico"><span class="fas fa-balance-scale" aria-hidden="true"></span></div>';
+print '<div><div class="gr-head-crumb">'.$langs->trans('MenuAccountancy').' › GenRapports</div>';
+print '<h1 class="gr-head-title">'.dol_escape_htmltag($reportlabels[$report]).'</h1></div>';
+print '</div>';
+print '<div class="gr-head-chips">';
+print '<span class="gr-chip is-accent">'.dol_print_date($dateStart, 'day', 'tzserver').' → '.dol_print_date($dateEnd, 'day', 'tzserver').'</span>';
+if ($nbmonths) {
+	print '<span class="gr-chip">'.$langs->trans('gr_months_count', $nbmonths).'</span>';
+}
+print '</div>';
+print '<div class="gr-head-acts">';
+if ($nativeurl) {
+	print '<a class="gr-btn" href="'.dol_escape_htmltag($nativeurl).'"><span class="fas fa-external-link-alt" aria-hidden="true"></span>'.$langs->trans('gr_native_open').'</a>';
+}
+if ($data) {
+	print '<a class="gr-btn is-outline" href="'.dol_escape_htmltag($baseurl.'&action=displaycsv').'"><span class="fas fa-download" aria-hidden="true"></span>'.$langs->trans('gr_button_export').'</a>';
+}
+if (genrapportsHasRight('configurer')) {
+	print '<a class="gr-btn is-icon" href="'.dol_buildpath('/genrapports/admin/setup.php', 1).'" title="'.dol_escape_htmltag($langs->trans('gr_configuration')).'"><span class="fas fa-cog" aria-hidden="true"></span><span class="gr-sr">'.$langs->trans('gr_configuration').'</span></a>';
+}
+print '</div>';
+print '</header>';
+
+print '<div class="gr-body">';
+
+// Colonne des paramètres
+print '<aside class="gr-side">';
+print '<form method="GET" action="'.dol_escape_htmltag($_SERVER['PHP_SELF']).'" class="gr-card gr-form" id="gr-form">';
 print '<input type="hidden" name="action" value="display">';
-print '<div class="gr-filters">';
-print '<div class="gr-filter"><label for="report">'.$langs->trans('gr_field_report').'</label>';
-print $form->selectarray('report', $reportlabels, $report, 0, 0, 0, '', 0, 0, 0, '', 'minwidth200');
+print '<div class="gr-card-title">'.$langs->trans('gr_params').'</div>';
+print '<div class="gr-card-body">';
+
+print '<fieldset class="gr-fieldset"><legend class="gr-label">'.$langs->trans('gr_field_report').'</legend><div class="gr-pick">';
+foreach (GenRapportsTemplates::REPORTS as $code) {
+	print '<input type="radio" class="gr-sr gr-autosubmit" name="report" id="gr-report-'.$code.'" value="'.$code.'"'.($code == $report ? ' checked' : '').'>';
+	print '<label for="gr-report-'.$code.'"><span class="gr-pick-dot"></span><span><span class="gr-pick-name">'.dol_escape_htmltag($reportlabels[$code]).'</span>';
+	print '<span class="gr-pick-sub">'.$langs->trans('gr_report_'.$code.'_desc').'</span></span></label>';
+}
+print '</div></fieldset>';
+
+print '<fieldset class="gr-fieldset"><legend class="gr-label">'.$langs->trans('gr_field_period').'</legend>';
+print '<div class="gr-dates">';
+print '<input class="gr-input" type="date" name="gr_start" id="gr-start" value="'.$params['gr_start'].'" required aria-label="'.dol_escape_htmltag($langs->trans('DateStart')).'">';
+print '<input class="gr-input" type="date" name="gr_end" id="gr-end" value="'.$params['gr_end'].'" required aria-label="'.dol_escape_htmltag($langs->trans('DateEnd')).'">';
 print '</div>';
-print '<div class="gr-filter"><label>'.$langs->trans('DateStart').'</label>';
-print $form->selectDate($dateStart, 'gr_start', 0, 0, 0, '', 1, 0, 0, '', '', '', '', 1, '', '', 'tzserver');
+print '<div class="gr-quick">';
+foreach ($shortcuts as $key => $range) {
+	print '<button type="button" data-start="'.dol_print_date($range[0], '%Y-%m-%d', 'tzserver').'" data-end="'.dol_print_date($range[1], '%Y-%m-%d', 'tzserver').'">'.$langs->trans($key).'</button>';
+}
 print '</div>';
-print '<div class="gr-filter"><label>'.$langs->trans('DateEnd').'</label>';
-print $form->selectDate($dateEnd, 'gr_end', 0, 0, 0, '', 1, 0, 0, '', '', '', '', 1, '', '', 'tzserver');
-print '</div>';
-print '<div class="gr-filter"><label for="detail">'.$langs->trans('gr_field_detail').'</label>';
-print $form->selectarray('detail', array('no' => $langs->trans('No'), 'yes' => $langs->trans('AccountWithNonZeroValues'), 'all' => $langs->trans('All')), $detail, 0, 0, 0, '', 0, 0, 0, '', 'minwidth150');
-print '</div>';
-print '<div class="gr-filter gr-filter-submit"><input type="submit" class="button small" value="'.dol_escape_htmltag($langs->trans('gr_button_show')).'"></div>';
+print '<div class="gr-hint">'.$langs->trans('gr_period_hint').'</div>';
+print '</fieldset>';
+
+print '<fieldset class="gr-fieldset"><legend class="gr-label">'.$langs->trans('gr_field_detail').'</legend><div class="gr-seg">';
+foreach (array('no', 'yes', 'all') as $code) {
+	print '<input type="radio" class="gr-sr gr-autosubmit" name="detail" id="gr-detail-'.$code.'" value="'.$code.'"'.($code == $detail ? ' checked' : '').'>';
+	print '<label for="gr-detail-'.$code.'" title="'.dol_escape_htmltag($langs->trans('gr_detail_'.$code.'_help')).'">'.$langs->trans('gr_detail_'.$code).'</label>';
+}
+print '</div></fieldset>';
+
+print '<button type="submit" class="gr-go">'.$langs->trans('gr_button_show').'</button>';
 print '</div>';
 print '</form>';
 
-print dol_get_fiche_end();
+// Exports
+$exports = array(
+	array('url' => $baseurl.'&action=displaycsv', 'name' => dol_escape_htmltag($reportlabels[$report]), 'sub' => $langs->trans('gr_export_report')),
+);
+foreach (GenRapportsTemplates::$bilanSubledgers as $aux => $def) {
+	$exports[] = array('url' => $baseurl.'&action=displayaux&aux='.$aux, 'name' => $langs->trans('gr_export_aux_'.$aux), 'sub' => $langs->trans('gr_export_aux', $aux));
+}
+print '<section class="gr-card">';
+print '<div class="gr-card-title is-list">'.$langs->trans('gr_exports').'</div>';
+print '<div class="gr-exports">';
+foreach ($exports as $export) {
+	print '<a class="gr-export" href="'.dol_escape_htmltag($export['url']).'"><span class="gr-export-ico"><span class="fas fa-download" aria-hidden="true"></span></span>';
+	print '<span><span class="gr-export-name">'.$export['name'].'</span><span class="gr-export-sub">'.$export['sub'].'</span></span></a>';
+}
+print '</div>';
+print '</section>';
+print '</aside>';
 
-if ($data) {
-	$params = array(
-		'report' => $report,
-		'detail' => $detail,
-		'gr_startday' => dol_print_date($dateStart, '%d', 'tzserver'),
-		'gr_startmonth' => dol_print_date($dateStart, '%m', 'tzserver'),
-		'gr_startyear' => dol_print_date($dateStart, '%Y', 'tzserver'),
-		'gr_endday' => dol_print_date($dateEnd, '%d', 'tzserver'),
-		'gr_endmonth' => dol_print_date($dateEnd, '%m', 'tzserver'),
-		'gr_endyear' => dol_print_date($dateEnd, '%Y', 'tzserver'),
-	);
-	$baseurl = $_SERVER['PHP_SELF'].'?'.http_build_query($params);
+// Contenu
+print '<div class="gr-main">';
 
-	$buttons = '<a class="butAction small" href="'.dol_escape_htmltag($baseurl.'&action=displaycsv').'">'.img_picto('', 'download', 'class="paddingright"').$langs->trans('gr_button_export').'</a>';
-	if ($report == 'bilan') {
-		foreach (array_keys(GenRapportsTemplates::$bilanSubledgers) as $aux) {
-			$buttons .= '<a class="butAction small" href="'.dol_escape_htmltag($baseurl.'&action=displayaux&aux='.$aux).'">'.img_picto('', 'download', 'class="paddingright"').$langs->trans('gr_button_export_aux', $aux).'</a>';
+if (!$data) {
+	print '<section class="gr-card"><div class="gr-empty">'.$langs->trans('gr_no_report').'</div></section>';
+} else {
+	$keyrows = GenRapportsTemplates::$keyRows[$report];
+
+	// Tuiles de chiffres
+	print '<div class="gr-tiles">';
+	foreach (GenRapportsTemplates::$tiles[$report] as $tile) {
+		if (!empty($tile['gap'])) {
+			$balanced = abs((float) $data['gap']) < 0.005;
+			print '<div class="gr-tile"><div class="gr-tile-label">'.$langs->trans('gr_tile_balance').'</div>';
+			if ($balanced) {
+				print '<span class="gr-state is-ok"><span class="fas fa-check" aria-hidden="true"></span>'.$langs->trans('gr_tile_balanced').'</span>';
+			} else {
+				print '<span class="gr-state is-warn">'.$langs->trans('gr_tile_gap', genrapportsFormat($data['gap'])."\xc2\xa0".$currency).'</span>';
+			}
+			print '<div class="gr-tile-sub">'.$langs->trans($balanced ? 'gr_tile_balanced_note' : 'gr_tile_gap_note').'</div>';
+			print '</div>';
+			continue;
 		}
-	}
-
-	$title = dol_escape_htmltag($reportlabels[$report]).' <span class="opacitymedium gr-period">'.$langs->trans('gr_period', dol_print_date($dateStart, 'day', 'tzserver'), dol_print_date($dateEnd, 'day', 'tzserver')).'</span>';
-	print '<div class="gr-result">';
-	print load_fiche_titre($title, $buttons, '');
-
-	// Rapport également installé dans Dolibarr
-	if (GenRapportsPack::isSupported() && isset(GenRapportsPack::NATIVE_REPORTS[$report])) {
-		$pack = new GenRapportsPack($db);
-		$nativeid = $pack->getReportId($report);
-		if ($nativeid > 0) {
-			$nativeurl = DOL_URL_ROOT.'/compta/resultat/result.php?'.http_build_query(array(
-				'id_report' => $nativeid,
-				'showaccountdetail' => $detail,
-				'date_startday' => $params['gr_startday'],
-				'date_startmonth' => $params['gr_startmonth'],
-				'date_startyear' => $params['gr_startyear'],
-				'date_endday' => $params['gr_endday'],
-				'date_endmonth' => $params['gr_endmonth'],
-				'date_endyear' => $params['gr_endyear'],
-			));
-			print '<div class="info">'.$langs->trans('gr_native_available').' <a href="'.dol_escape_htmltag($nativeurl).'">'.$langs->trans('gr_native_open').'</a></div>';
+		$row = genrapportsRow($data, $tile['code']);
+		if ($row === null) {
+			continue;
 		}
-	}
-
-	if ($data['legacy'] > 0) {
-		$msg = $langs->trans('gr_legacy_ignored', $data['legacy']);
-		if (genrapportsHasRight('configurer')) {
-			$msg .= ' <a href="'.dol_buildpath('/genrapports/admin/setup.php', 1).'#gr-cleanup">'.$langs->trans('gr_legacy_cleanup_link').'</a>';
+		$value = genrapportsDisplayValue($row['total'], $row);
+		print '<div class="gr-tile'.(!empty($tile['key']) ? ' is-key' : '').'">';
+		print '<div class="gr-tile-label">'.$langs->trans($tile['label']).'</div>';
+		print '<div class="gr-tile-value'.($value <= -0.005 ? ' is-neg' : '').'">'.genrapportsFormat($value).'<small>'.$currency.'</small></div>';
+		if (!empty($tile['sub'])) {
+			$subrow = genrapportsRow($data, $tile['sub'][1]);
+			if ($subrow !== null) {
+				$subvalue = genrapportsDisplayValue($subrow['total'], $subrow);
+				$subtext = $subrow['percent'] ? genrapportsFormat($subvalue, true) : genrapportsFormat($subvalue)."\xc2\xa0".$currency;
+				print '<div class="gr-tile-sub">'.$langs->trans($tile['sub'][0], '<b>'.$subtext.'</b>').'</div>';
+			}
 		}
-		print '<div class="warning">'.$msg.'</div>';
+		if (!empty($tile['note'])) {
+			print '<div class="gr-tile-sub">'.$langs->trans($tile['note']).'</div>';
+		}
+		if (!empty($tile['spark']) && count($row['months']) > 1) {
+			$months = array();
+			foreach ($row['months'] as $amount) {
+				$months[] = genrapportsDisplayValue($amount, $row);
+			}
+			$max = max(0.01, max(array_map('abs', $months)));
+			$hasneg = min($months) <= -0.005;
+			print '<div class="gr-spark" aria-hidden="true">';
+			$last = count($months) - 1;
+			foreach (array_values($months) as $i => $amount) {
+				$height = (int) round(abs($amount) / $max * ($hasneg ? 50 : 100));
+				$period = $data['periods'][$i];
+				print '<i'.($i == $last ? ' class="is-last"' : '').' title="'.dol_escape_htmltag($langs->transnoentitiesnoconv('MonthShort'.sprintf('%02d', $period['month'])).' '.$period['year'].' : '.price($amount, 0, '', 1, -1, 2).' '.$currency).'">';
+				print '<span class="up" style="height:'.($amount >= 0 ? $height : 0).'%"></span>';
+				if ($hasneg) {
+					print '<span class="dn" style="height:'.($amount < 0 ? $height : 0).'%"></span>';
+				}
+				print '</i>';
+			}
+			print '</div>';
+		}
+		print '</div>';
 	}
-	if ($data['gap'] !== null && abs($data['gap']) >= 0.01) {
-		print '<div class="warning">'.$langs->trans('gr_bilan_unbalanced', price($data['gap'], 0, '', 1, -1, 2)).'</div>';
-	}
+	print '</div>';
+
+	// Bandeaux
 	if (!empty($data['unclassified'])) {
 		$total = 0;
+		$items = '';
 		foreach ($data['unclassified'] as $line) {
 			$total += $line['total'];
+			$items .= '<li>'.dol_escape_htmltag(trim($line['number'].' '.$line['label'])).' : '.genrapportsFormat($line['total'])."\xc2\xa0".$currency.'</li>';
 		}
-		print '<details class="warning gr-unclassified"><summary>'.$langs->trans('gr_unclassified', count($data['unclassified']), price($total, 0, '', 1, -1, 2)).'</summary>';
-		print '<table class="noborder"><tr class="liste_titre"><th>'.$langs->trans('AccountAccounting').'</th><th class="right">'.$langs->trans('gr_col_balance').'</th></tr>';
-		foreach ($data['unclassified'] as $line) {
-			print '<tr class="oddeven"><td>'.dol_escape_htmltag(trim($line['number'].' - '.$line['label'], ' -')).'</td><td class="right nowraponall">'.price($line['total'], 0, '', 1, -1, 2).'</td></tr>';
+		print '<div class="gr-banner is-warn"><span class="fas fa-exclamation-triangle" aria-hidden="true"></span><div class="gr-banner-txt">';
+		print $langs->trans('gr_unclassified', count($data['unclassified']), genrapportsFormat($total)."\xc2\xa0".$currency);
+		print '<ul class="gr-banner-list">'.$items.'</ul></div></div>';
+	}
+	if ($data['legacy'] > 0) {
+		print '<div class="gr-banner is-info"><span class="fas fa-info-circle" aria-hidden="true"></span><div class="gr-banner-txt">'.$langs->trans('gr_legacy_ignored', $data['legacy']);
+		if (genrapportsHasRight('configurer')) {
+			print ' <a href="'.dol_buildpath('/genrapports/admin/setup.php', 1).'#gr-cleanup">'.$langs->trans('gr_legacy_cleanup_link').'</a>';
 		}
-		print '</table></details>';
+		print '</div></div>';
 	}
 	foreach ($engine->warnings as $warning) {
-		print '<div class="warning">'.dol_escape_htmltag($warning).'</div>';
+		print '<div class="gr-banner is-warn"><span class="fas fa-exclamation-triangle" aria-hidden="true"></span><div class="gr-banner-txt">'.dol_escape_htmltag($warning).'</div></div>';
 	}
 
+	// Tableau
+	$nbcols = 2 + $nbmonths;
+	print '<section class="gr-card gr-report">';
+	print '<div class="gr-tools">';
+	print '<label class="gr-search"><span class="fas fa-search" aria-hidden="true"></span><input type="search" id="gr-filter" placeholder="'.dol_escape_htmltag($langs->trans('gr_search')).'" aria-label="'.dol_escape_htmltag($langs->trans('gr_search')).'"></label>';
+	print '<label class="gr-check"><input type="checkbox" id="gr-hidezero" checked>'.$langs->trans('gr_hide_zero').'</label>';
 	if ($detail != 'no') {
-		print '<div class="gr-toolbar"><a href="#" class="gr-expand-all">'.$langs->trans('gr_expand_all').'</a> &middot; <a href="#" class="gr-collapse-all">'.$langs->trans('gr_collapse_all').'</a></div>';
+		print '<div class="gr-tools-r"><button type="button" class="gr-btn is-small" data-fold="open">'.$langs->trans('gr_expand_all').'</button><button type="button" class="gr-btn is-small" data-fold="close">'.$langs->trans('gr_collapse_all').'</button></div>';
 	}
+	print '</div>';
 
-	print '<div class="div-table-responsive">';
-	print '<table class="noborder centpercent gr-table">';
-	print '<tr class="liste_titre">';
-	print '<th class="gr-col-label">'.$langs->trans('gr_col_group').'</th>';
-	print '<th class="right nowraponall">'.$langs->trans('Total').'</th>';
+	print '<div class="gr-scroll">';
+	print '<table class="gr-table" id="gr-table">';
+	print '<thead><tr><th class="gr-lab" scope="col">'.$langs->trans('gr_col_group').'</th><th class="gr-tot" scope="col">'.$langs->trans('Total').'</th>';
 	foreach ($data['periods'] as $period) {
-		print '<th class="right nowraponall">'.$langs->trans('MonthShort'.sprintf('%02d', $period['month'])).' '.$period['year'].'</th>';
+		print '<th scope="col">'.$langs->trans('MonthShort'.sprintf('%02d', $period['month'])).'<small>'.$period['year'].'</small></th>';
 	}
-	print '</tr>';
+	print '</tr></thead><tbody>';
 
+	$section = '';
 	foreach ($data['rows'] as $row) {
-		$hasaccounts = !empty($row['accounts']);
-		$target = 'gr-acc-'.preg_replace('/[^0-9A-Za-z]/', '', $row['code']);
-		$classes = $row['formula'] ? 'gr-row gr-subtotal' : 'oddeven gr-row gr-group';
-		if ($hasaccounts) {
-			$classes .= ' gr-toggle';
+		if ($report == 'bilan') {
+			$current = ((int) $row['code'] < GenRapportsTemplates::BILAN_ASSETS_BELOW) ? 'assets' : 'liabilities';
+			if ($current != $section) {
+				$section = $current;
+				print '<tr class="gr-section" data-section="'.$section.'"><td colspan="'.$nbcols.'"><span>'.$langs->trans('gr_section_'.$section).'</span></td></tr>';
+			}
 		}
-		print '<tr class="'.$classes.'"'.($hasaccounts ? ' data-target="'.$target.'"' : '').'>';
-		print '<td class="gr-col-label">';
-		if ($hasaccounts) {
-			print '<span class="fas fa-caret-right gr-caret"></span>';
-		}
-		print '<span class="gr-code">'.dol_escape_htmltag($row['code']).'</span>'.dol_escape_htmltag($row['label']).'</td>';
+		$code = dol_escape_htmltag($row['code']);
 		$values = array_merge(array($row['total']), $row['months']);
+		$iszero = true;
 		foreach ($values as $amount) {
+			if (abs($amount) >= 0.005) {
+				$iszero = false;
+				break;
+			}
+		}
+		$hasaccounts = !empty($row['accounts']);
+		$keyrow = in_array($row['code'], $keyrows, true);
+		$classes = $keyrow ? 'gr-key' : ($row['formula'] ? 'gr-sub' : 'gr-group');
+		if ($hasaccounts) {
+			$classes .= ' has-acc';
+		}
+		if ($iszero) {
+			$classes .= ' is-zero';
+		}
+		print '<tr class="'.$classes.'" data-code="'.$code.'" data-search="'.dol_escape_htmltag(dol_strtolower($row['code'].' '.$row['label'])).'">';
+		print '<th class="gr-lab" scope="row"><div class="gr-cell">';
+		if ($hasaccounts) {
+			print '<button type="button" class="gr-fold" aria-expanded="false" aria-label="'.dol_escape_htmltag($langs->trans('gr_show_accounts')).'"><span class="fas fa-caret-right" aria-hidden="true"></span></button>';
+		} else {
+			print '<span class="gr-fold-ph"></span>';
+		}
+		print '<span class="gr-code">'.$code.'</span><span class="gr-name">'.dol_escape_htmltag($row['label']).'</span>';
+		if ($hasaccounts) {
+			print '<span class="gr-count">'.count($row['accounts']).'</span>';
+		}
+		print '</div></th>';
+		foreach ($values as $i => $amount) {
 			$amount = genrapportsDisplayValue($amount, $row);
-			print '<td class="right nowraponall'.(round($amount, 2) == 0 ? ' opacitymedium' : '').'">';
-			print $row['percent'] ? price($amount, 0, '', 1, -1, 2).' %' : price($amount, 0, '', 1, -1, 2);
-			print '</td>';
+			$cell = ($i == 0 ? 'gr-tot' : '');
+			if (abs($amount) < 0.005) {
+				$cell .= ' is-zero';
+			} elseif ($amount < 0 && ($row['formula'] || $keyrow)) {
+				$cell .= ' is-neg';
+			}
+			print '<td'.(trim($cell) ? ' class="'.trim($cell).'"' : '').'>'.genrapportsFormat($amount, $row['percent']).'</td>';
 		}
 		print '</tr>';
-		foreach ($row['accounts'] as $account) {
-			print '<tr class="oddeven gr-account '.$target.' hideobject">';
-			print '<td class="gr-col-label gr-account-label'.($account['computed'] ? ' gr-computed' : '').'">';
-			print dol_escape_htmltag(trim($account['number'].' - '.$account['label'], ' -'));
-			print '</td>';
-			$values = array_merge(array($account['total']), $account['months']);
-			foreach ($values as $amount) {
+
+		$nb = count($row['accounts']);
+		foreach ($row['accounts'] as $j => $account) {
+			print '<tr class="gr-acc'.($j == $nb - 1 ? ' is-last' : '').'" data-parent="'.$code.'" data-search="'.dol_escape_htmltag(dol_strtolower($account['number'].' '.$account['label'])).'" hidden>';
+			print '<th class="gr-lab" scope="row"><div class="gr-cell"><span class="gr-num">'.dol_escape_htmltag($account['number']).'</span><span>'.dol_escape_htmltag($account['label']).'</span>';
+			if ($account['computed']) {
+				print '<span class="gr-tag" title="'.dol_escape_htmltag($langs->trans('gr_computed_help')).'">'.$langs->trans('gr_computed').'</span>';
+			}
+			print '</div></th>';
+			foreach (array_merge(array($account['total']), $account['months']) as $i => $amount) {
 				$amount = genrapportsDisplayValue($amount, $row);
-				print '<td class="right nowraponall'.(round($amount, 2) == 0 ? ' opacitymedium' : '').'">'.price($amount, 0, '', 1, -1, 2).'</td>';
+				$cell = trim(($i == 0 ? 'gr-tot' : '').(abs($amount) < 0.005 ? ' is-zero' : ''));
+				print '<td'.($cell ? ' class="'.$cell.'"' : '').'>'.genrapportsFormat($amount).'</td>';
 			}
 			print '</tr>';
 		}
 	}
-	print '</table>';
+	print '<tr class="gr-nomatch" hidden><td colspan="'.$nbcols.'">'.$langs->trans('gr_no_match').'</td></tr>';
+	print '</tbody></table>';
 	print '</div>';
-	print '<div class="opacitymedium gr-generated">'.$langs->trans('gr_generated', dol_print_date($data['generated'], 'dayhour', 'tzuser')).'</div>';
-	print '</div>';
-	?>
-<script>
-$(function () {
-	$('.gr-table').on('click', '.gr-toggle', function () {
-		var $row = $(this);
-		$row.toggleClass('gr-open');
-		$('.' + $row.data('target')).toggleClass('hideobject', !$row.hasClass('gr-open'));
-	});
-	$('.gr-expand-all, .gr-collapse-all').on('click', function (e) {
-		e.preventDefault();
-		var open = $(this).hasClass('gr-expand-all');
-		$('.gr-toggle').toggleClass('gr-open', open);
-		$('.gr-account').toggleClass('hideobject', !open);
-	});
-});
-</script>
-	<?php
+	print '<div class="gr-foot"><span>'.$langs->trans('gr_readonly_note').'</span><span>'.$langs->trans('gr_generated', dol_print_date($data['generated'], 'dayhour', 'tzuser')).'</span></div>';
+	print '</section>';
 }
+
+print '</div>'; // gr-main
+print '</div>'; // gr-body
+print '</div>'; // gr-app
 
 // End of page
 llxFooter();

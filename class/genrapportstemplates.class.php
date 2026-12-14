@@ -294,6 +294,45 @@ class GenRapportsTemplates
 	);
 
 	/**
+	 * Totaux mis en avant dans le tableau
+	 *
+	 * @var array<string,string[]>
+	 */
+	public static $keyRows = array(
+		'bilan' => array('190', '320'),
+		'compteresult' => array('80', '240'),
+		'sig' => array('150', '200', '300', '410'),
+	);
+
+	/**
+	 * Tuiles de chiffres affichées au-dessus du tableau.
+	 * code : groupe affiché ; label : clé de langue ; sub : [clé de langue, groupe] pour la ligne « dont » ;
+	 * note : clé de langue d'une ligne fixe ; spark : mini-graphique mois par mois ; key : tuile principale ; gap : équilibre du bilan.
+	 *
+	 * @var array<string,array<int,array<string,mixed>>>
+	 */
+	public static $tiles = array(
+		'bilan' => array(
+			array('code' => '190', 'label' => 'gr_tile_assets', 'sub' => array('gr_tile_cash', '133')),
+			array('code' => '320', 'label' => 'gr_tile_liabilities', 'sub' => array('gr_tile_equity', '220')),
+			array('code' => '215', 'label' => 'gr_tile_result', 'note' => 'gr_tile_result_note'),
+			array('gap' => true),
+		),
+		'compteresult' => array(
+			array('code' => '20', 'label' => 'gr_tile_turnover', 'spark' => true),
+			array('code' => '80', 'label' => 'gr_tile_operating', 'spark' => true),
+			array('code' => '130', 'label' => 'gr_tile_financial', 'spark' => true),
+			array('code' => '240', 'label' => 'gr_tile_profit', 'spark' => true, 'key' => true),
+		),
+		'sig' => array(
+			array('code' => '150', 'label' => 'gr_tile_grossmargin', 'sub' => array('gr_tile_marginrate', '160')),
+			array('code' => '200', 'label' => 'gr_tile_addedvalue', 'spark' => true),
+			array('code' => '300', 'label' => 'gr_tile_ebe', 'spark' => true),
+			array('code' => '410', 'label' => 'gr_tile_net', 'spark' => true, 'key' => true),
+		),
+	);
+
+	/**
 	 * Is this a known report code
 	 *
 	 * @param	string	$report		Report code

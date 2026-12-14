@@ -46,7 +46,7 @@ class modGenRapports extends DolibarrModules
 		$this->descriptionlong = 'Calcule le bilan, le compte de résultat et les SIG à partir du grand livre, sans rien y écrire. À partir de Dolibarr 25, installe aussi le compte de résultat et les SIG dans les rapports personnalisés de Dolibarr.';
 		$this->editor_name = 'Progiseize';
 		$this->editor_url = 'https://progiseize.fr';
-		$this->version = '2.0.0';
+		$this->version = '2.1.0';
 		$this->url_last_version = 'https://modules-api.progiseize.fr/modules/version/300304';
 		$this->const_name = 'MAIN_MODULE_'.strtoupper($this->name);
 		$this->picto = 'fa-balance-scale_fas_#545394';

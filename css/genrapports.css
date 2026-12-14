@@ -15,38 +15,230 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/agpl-3.0.html>.
  */
 
-/* Filtres */
-.gr-filters {display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px;}
-.gr-filter {display: flex; flex-direction: column; gap: 4px;}
-.gr-filter > label {font-size: 0.9em; opacity: 0.7;}
-.gr-filter-submit {margin-left: auto;}
+/*
+ * Chargée par les seules pages du module. Les règles des rapports vivent sous .gr-app : rien ne déteint sur Dolibarr.
+ * Cartes blanches bordées à coins de 14 px, accent #545394, police Sora embarquée (fonts/, licence SIL OFL),
+ * aucun appel à un service extérieur. Seules les graisses 400 et 600 sont livrées.
+ */
 
-/* Résultat */
-.gr-result {margin-top: 24px;}
-.gr-period {font-size: 0.85em; font-weight: normal; margin-left: 6px;}
-.gr-result .info, .gr-result .warning {margin: 8px 0;}
-.gr-toolbar {margin: 8px 0; font-size: 0.9em;}
-.gr-generated {margin-top: 8px; font-size: 0.85em;}
+@font-face {font-family: 'Sora'; font-style: normal; font-weight: 400; font-display: swap; src: url('../fonts/sora-400-latin.woff2') format('woff2');}
+@font-face {font-family: 'Sora'; font-style: normal; font-weight: 600; font-display: swap; src: url('../fonts/sora-600-latin.woff2') format('woff2');}
 
-.gr-table .gr-col-label {min-width: 320px;}
-.gr-table .gr-code {display: inline-block; min-width: 3em; opacity: 0.5; font-size: 0.85em;}
-.gr-table tr.gr-subtotal td {font-weight: bold; background: var(--colorbacktitle1, #f2f2f2); border-top: 1px solid var(--colortopbordertitle1, #ccc);}
-.gr-table tr.gr-toggle {cursor: pointer;}
-.gr-table .gr-caret {width: 14px; margin-right: 4px; opacity: 0.6; transition: transform 0.15s ease;}
-.gr-table tr.gr-open .gr-caret {transform: rotate(90deg);}
-.gr-table tr.gr-group:not(.gr-toggle) td.gr-col-label {padding-left: 24px;}
-.gr-table tr.gr-account td {font-size: 0.92em;}
-.gr-table td.gr-account-label {padding-left: 48px;}
-.gr-table td.gr-computed {font-style: italic;}
+/* ── Jetons ─────────────────────────────────────────────────────────────── */
+.gr-app {
+	--gr-card: #fff;
+	--gr-line: #e4e1e6;
+	--gr-line-soft: #efedf0;
+	--gr-line-faint: #f2f0f3;
+	--gr-ink: #1c1a20;
+	--gr-ink-soft: #4d4854;
+	--gr-muted: #7c7683;
+	--gr-faint: #a39eaa;
+	--gr-accent: #545394;
+	--gr-accent-dark: #43427a;
+	--gr-accent-soft: #eeeef6;
+	--gr-accent-bar: #a9a8d6;
+	--gr-seg: #f2f0f3;
+	--gr-head: #f8f7f9;
+	--gr-hover: #fbfafc;
+	--gr-red: #b3372f;
+	--gr-red-bar: #e3a59f;
+	--gr-amber-ink: #6e4a10;
+	--gr-amber-soft: #fbf1e0;
+	--gr-amber-line: #f0dcb8;
+	--gr-green: #1f5a40;
+	--gr-green-soft: #e6f2ec;
+	--gr-focus: 0 0 0 3px rgba(84, 83, 148, .14);
+	--gr-font: 'Sora', system-ui, -apple-system, 'Segoe UI', sans-serif;
+	margin: 0 0 24px;
+	color: var(--gr-ink);
+	font-family: var(--gr-font);
+	font-size: 13px;
+	line-height: 1.45;
+	font-variant-numeric: tabular-nums;
+	-webkit-font-smoothing: antialiased;
+}
+.gr-app *, .gr-app *::before, .gr-app *::after {box-sizing: border-box;}
+.gr-app button, .gr-app input, .gr-app select {font-family: var(--gr-font); color: var(--gr-ink);}
+.gr-app button {cursor: pointer;}
+.gr-app a, .gr-app a:link, .gr-app a:visited {color: var(--gr-accent); text-decoration: none;}
+.gr-app a:hover {color: var(--gr-accent-dark);}
+.gr-app :focus-visible {outline: 2px solid var(--gr-accent); outline-offset: 2px;}
+.gr-app [hidden] {display: none !important;}
+.gr-app .gr-sr {position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; opacity: 0;}
+.gr-app .fas {flex: none;}
 
-.gr-unclassified summary {cursor: pointer;}
-.gr-unclassified table {margin-top: 8px; min-width: 50%;}
+/* ── Bandeau de titre ───────────────────────────────────────────────────── */
+.gr-head {display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; padding: 4px 0 14px; border-bottom: 1px solid var(--gr-line);}
+.gr-head-id {display: flex; align-items: center; gap: 12px; min-width: 0;}
+.gr-head-ico {flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--gr-accent); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 16px;}
+.gr-head-crumb {font-size: 12px; color: var(--gr-muted);}
+.gr-app .gr-head-title {margin: 0; padding: 0; font-family: var(--gr-font); font-size: 19px; font-weight: 600; letter-spacing: -.01em; color: var(--gr-ink);}
+.gr-head-chips {display: flex; gap: 6px; flex-wrap: wrap;}
+.gr-chip {font-size: 12px; font-weight: 600; color: var(--gr-ink-soft); background: var(--gr-seg); border-radius: 8px; padding: 5px 9px; white-space: nowrap;}
+.gr-chip.is-accent {color: var(--gr-accent); background: var(--gr-accent-soft);}
+.gr-head-acts {margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap;}
 
-/* Configuration */
+/* ── Boutons ────────────────────────────────────────────────────────────── */
+.gr-app .gr-btn {display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--gr-line); border-radius: 10px; padding: 8px 12px; background: #fff; font-size: 12.5px; font-weight: 600; color: var(--gr-ink); white-space: nowrap; line-height: 1.3;}
+.gr-app .gr-btn:hover {border-color: var(--gr-accent); color: var(--gr-accent);}
+.gr-app .gr-btn.is-outline {border-color: var(--gr-accent); color: var(--gr-accent);}
+.gr-app .gr-btn.is-outline:hover {background: var(--gr-accent-soft);}
+.gr-app .gr-btn.is-icon {color: var(--gr-muted); padding: 8px 10px;}
+.gr-app .gr-btn.is-icon:hover {color: var(--gr-accent);}
+.gr-app .gr-btn.is-small {padding: 5px 10px; border-radius: 8px; font-size: 12px;}
+.gr-app .gr-go {width: 100%; border: 0; border-radius: 10px; padding: 11px; font-size: 13.5px; font-weight: 600; background: var(--gr-accent); color: #fff;}
+.gr-app .gr-go:hover {background: var(--gr-accent-dark);}
+
+/* ── Mise en page ───────────────────────────────────────────────────────── */
+.gr-body {display: flex; flex-wrap: wrap; gap: 16px; padding: 16px 0 8px; align-items: flex-start;}
+.gr-side {flex: 0 0 286px; max-width: 100%; display: flex; flex-direction: column; gap: 12px; position: sticky; top: 16px;}
+.gr-main {flex: 1 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 12px;}
+@media (max-width: 1100px) {.gr-side {position: static; flex-basis: 100%;}}
+
+/* ── Cartes ─────────────────────────────────────────────────────────────── */
+.gr-card {background: var(--gr-card); border: 1px solid var(--gr-line); border-radius: 14px; overflow: hidden;}
+.gr-card-title {padding: 14px 16px 0; font-size: 14px; font-weight: 600;}
+.gr-card-title.is-list {padding-bottom: 10px;}
+.gr-card-body {padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 16px;}
+/* Le thème met border: 1px solid #aaa !important et des marges latérales à tous les fieldset */
+.gr-app fieldset.gr-fieldset {margin: 0; padding: 0; padding-inline: 0; border: 0 !important; min-width: 0; min-inline-size: 0;}
+.gr-app legend.gr-label {display: block; float: none; width: auto; border: 0; padding: 0; font-size: 12px; font-weight: 600; color: var(--gr-muted); margin-bottom: 7px;}
+.gr-hint {font-size: 12px; color: var(--gr-muted); margin-top: 7px;}
+.gr-empty {padding: 30px 16px; text-align: center; color: var(--gr-muted);}
+
+/* Choix du rapport */
+.gr-pick {display: flex; flex-direction: column; gap: 6px;}
+.gr-pick label {display: flex; align-items: flex-start; gap: 10px; width: 100%; border: 1px solid var(--gr-line); border-radius: 10px; padding: 9px 11px; background: #fff; cursor: pointer;}
+.gr-pick label:hover {border-color: var(--gr-accent-bar);}
+.gr-pick input:checked + label {border-color: var(--gr-accent); background: var(--gr-accent-soft); box-shadow: var(--gr-focus);}
+.gr-pick input:focus-visible + label {outline: 2px solid var(--gr-accent); outline-offset: 2px;}
+.gr-pick-dot {flex: none; width: 15px; height: 15px; margin-top: 2px; border-radius: 50%; border: 1.5px solid var(--gr-faint); background: #fff;}
+.gr-pick input:checked + label .gr-pick-dot {border: 4.5px solid var(--gr-accent);}
+.gr-pick-name {display: block; font-size: 13px; font-weight: 600;}
+.gr-pick-sub {display: block; font-size: 11.5px; color: var(--gr-muted); margin-top: 1px;}
+
+/* Dates */
+.gr-dates {display: grid; grid-template-columns: 1fr 1fr; gap: 8px;}
+.gr-app .gr-input {width: 100%; margin: 0; padding: 7px 8px; border: 1px solid var(--gr-line); border-radius: 9px; background: #fff; font-size: 12.5px; color: var(--gr-ink);}
+.gr-app .gr-input:focus {border-color: var(--gr-accent); outline: none; box-shadow: var(--gr-focus);}
+.gr-quick {display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px;}
+.gr-app .gr-quick button {border: 0; border-radius: 7px; padding: 4px 9px; background: var(--gr-seg); font-size: 11.5px; font-weight: 600; color: var(--gr-ink-soft);}
+.gr-app .gr-quick button:hover {background: var(--gr-accent-soft); color: var(--gr-accent);}
+
+/* Segments */
+.gr-seg {display: flex; background: var(--gr-seg); border-radius: 10px; padding: 3px; gap: 2px;}
+.gr-seg label {flex: 1; border-radius: 8px; padding: 6px 8px; font-size: 12px; font-weight: 600; color: var(--gr-muted); text-align: center; white-space: nowrap; cursor: pointer;}
+.gr-seg input:checked + label {background: #fff; color: var(--gr-ink); box-shadow: 0 1px 2px rgba(28, 26, 32, .1);}
+.gr-seg input:focus-visible + label {outline: 2px solid var(--gr-accent); outline-offset: 1px;}
+
+/* Exports */
+.gr-exports {display: flex; flex-direction: column;}
+.gr-app a.gr-export {display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--gr-line-soft); color: var(--gr-ink);}
+.gr-app a.gr-export:hover {background: var(--gr-hover); color: var(--gr-ink);}
+.gr-export-ico {flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--gr-accent-soft); color: var(--gr-accent); display: flex; align-items: center; justify-content: center; font-size: 12px;}
+.gr-export-name {display: block; font-size: 12.5px; font-weight: 600;}
+.gr-export-sub {display: block; font-size: 11.5px; color: var(--gr-muted);}
+
+/* ── Tuiles de chiffres ─────────────────────────────────────────────────── */
+.gr-tiles {display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px;}
+.gr-tile {background: #fff; border: 1px solid var(--gr-line); border-radius: 14px; padding: 14px 16px 13px; min-width: 0; display: flex; flex-direction: column;}
+.gr-tile.is-key {border-color: var(--gr-accent-bar);}
+.gr-tile-label {font-size: 12px; font-weight: 600; color: var(--gr-muted);}
+.gr-tile-value {font-size: 23px; font-weight: 600; letter-spacing: -.02em; margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+.gr-tile-value small {font-size: 14px; color: var(--gr-muted); margin-left: 4px;}
+.gr-tile-value.is-neg {color: var(--gr-red);}
+.gr-tile-sub {font-size: 12px; color: var(--gr-muted); margin-top: 3px;}
+.gr-tile-sub b {color: var(--gr-ink-soft); font-weight: 600;}
+.gr-spark {display: flex; gap: 3px; height: 30px; margin-top: auto; padding-top: 10px;}
+.gr-spark i {flex: 1; display: flex; flex-direction: column; height: 100%;}
+.gr-spark i span {display: block; border-radius: 2px;}
+.gr-spark i .up {margin-top: auto; min-height: 2px; background: var(--gr-accent-bar);}
+.gr-spark i .dn {background: var(--gr-red-bar);}
+.gr-spark i.is-last .up {background: var(--gr-accent);}
+.gr-state {display: inline-flex; align-items: center; gap: 6px; margin-top: 7px; font-size: 13px; font-weight: 600; border-radius: 8px; padding: 5px 10px; align-self: flex-start;}
+.gr-state.is-ok {background: var(--gr-green-soft); color: var(--gr-green);}
+.gr-state.is-warn {background: var(--gr-amber-soft); color: var(--gr-amber-ink);}
+
+/* ── Bandeaux ───────────────────────────────────────────────────────────── */
+.gr-banner {display: flex; align-items: flex-start; gap: 10px 12px; border-radius: 12px; padding: 10px 14px; font-size: 12.5px;}
+.gr-banner > .fas {margin-top: 3px;}
+.gr-banner-txt {flex: 1;}
+.gr-banner.is-warn {background: var(--gr-amber-soft); border: 1px solid var(--gr-amber-line); color: var(--gr-amber-ink);}
+.gr-banner.is-info {background: var(--gr-accent-soft); border: 1px solid #dcdcee; color: var(--gr-accent-dark);}
+.gr-app .gr-banner a {font-weight: 600; color: inherit; text-decoration: underline; white-space: nowrap;}
+.gr-banner-list {margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px;}
+.gr-banner-list li {background: rgba(255, 255, 255, .7); border-radius: 6px; padding: 2px 8px;}
+
+/* ── Outils du tableau ──────────────────────────────────────────────────── */
+.gr-tools {display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 12px 14px; border-bottom: 1px solid var(--gr-line-soft);}
+.gr-search {flex: 0 1 280px; position: relative; margin: 0;}
+.gr-search .fas {position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--gr-muted); font-size: 12px;}
+/* Le thème impose padding-left: 4px !important aux champs type=search : la marge de la loupe doit l'emporter */
+.gr-app .gr-search input {width: 100%; margin: 0; padding: 8px 12px 8px 33px; padding-left: 33px !important; border: 1px solid var(--gr-line); border-radius: 10px; font-size: 12.5px; background: var(--gr-head);}
+.gr-app .gr-search input:focus {border-color: var(--gr-accent); outline: none; background: #fff; box-shadow: var(--gr-focus);}
+.gr-check {display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--gr-ink-soft); cursor: pointer; user-select: none;}
+.gr-check input {accent-color: var(--gr-accent); width: 15px; height: 15px; margin: 0;}
+.gr-tools-r {margin-left: auto; display: flex; gap: 6px;}
+
+/* ── Tableau ────────────────────────────────────────────────────────────── */
+.gr-scroll {overflow-x: auto;}
+.gr-app .gr-table {width: 100%; border-collapse: separate; border-spacing: 0; min-width: 1240px; margin: 0;}
+.gr-app .gr-table th, .gr-app .gr-table td {padding: 8px 12px; text-align: right; white-space: nowrap; border: 0; border-top: 1px solid var(--gr-line-faint); background: #fff; font-family: var(--gr-font); font-size: 13px; font-weight: 400; color: var(--gr-ink); vertical-align: middle;}
+.gr-app .gr-table thead th {padding: 9px 12px; background: var(--gr-head); border-top: 0; border-bottom: 1px solid var(--gr-line-soft); font-size: 11.5px; font-weight: 600; color: var(--gr-muted);}
+.gr-app .gr-table thead th small {display: block; font-size: 10.5px; font-weight: 400; color: var(--gr-faint);}
+.gr-app .gr-table .gr-lab {position: sticky; left: 0; z-index: 1; text-align: left; width: 360px; min-width: 300px; max-width: 360px; white-space: normal; box-shadow: 1px 0 0 var(--gr-line-soft);}
+.gr-app .gr-table .gr-tot {font-weight: 600; background: #fcfcfe; box-shadow: inset 1px 0 0 var(--gr-line-soft), inset -1px 0 0 var(--gr-line-soft);}
+.gr-app .gr-table thead .gr-tot {background: var(--gr-head);}
+.gr-app .gr-table td.is-zero {color: var(--gr-faint);}
+.gr-app .gr-table td.is-neg {color: var(--gr-red);}
+.gr-cell {display: flex; align-items: center; gap: 8px;}
+.gr-app .gr-fold {flex: none; width: 20px; height: 20px; margin: 0; border: 0; border-radius: 6px; background: transparent; color: var(--gr-muted); display: flex; align-items: center; justify-content: center; padding: 0; transition: transform .15s;}
+.gr-app .gr-fold:hover {background: var(--gr-seg); color: var(--gr-ink);}
+.gr-table tr.is-open .gr-fold {transform: rotate(90deg);}
+.gr-fold-ph {flex: none; width: 20px;}
+.gr-code {flex: none; min-width: 30px; font-size: 11px; color: var(--gr-faint);}
+.gr-count {font-size: 11px; font-weight: 600; color: var(--gr-muted); background: var(--gr-seg); border-radius: 5px; padding: 0 6px;}
+.gr-table tr.is-open .gr-count {display: none;}
+
+/* Groupe cliquable */
+.gr-table tr.has-acc {cursor: pointer;}
+.gr-app .gr-table tr.has-acc:hover th, .gr-app .gr-table tr.has-acc:hover td {background: var(--gr-hover);}
+/* Sous-totaux */
+.gr-app .gr-table tr.gr-sub th, .gr-app .gr-table tr.gr-sub td {background: var(--gr-head); font-weight: 600;}
+.gr-app .gr-table tr.gr-sub td.gr-tot {background: #f3f2f6;}
+/* Totaux mis en avant */
+.gr-app .gr-table tr.gr-key th, .gr-app .gr-table tr.gr-key td {background: var(--gr-accent-soft); color: var(--gr-accent-dark); font-weight: 600; border-top: 1px solid #dcdcee; border-bottom: 1px solid #dcdcee;}
+.gr-app .gr-table tr.gr-key td.gr-tot {background: #e4e4f1;}
+.gr-app .gr-table tr.gr-key td.is-neg {color: var(--gr-red);}
+.gr-table tr.gr-key .gr-code {color: var(--gr-accent-bar);}
+/* Comptes */
+.gr-app .gr-table tr.gr-acc th, .gr-app .gr-table tr.gr-acc td {border-top-color: transparent; padding-top: 5px; padding-bottom: 5px; font-size: 12px; color: var(--gr-ink-soft);}
+.gr-app .gr-table tr.gr-acc td.gr-tot {font-weight: 400;}
+.gr-app .gr-table tr.gr-acc td.is-zero {color: var(--gr-faint);}
+.gr-app .gr-table tr.gr-acc.is-last th, .gr-app .gr-table tr.gr-acc.is-last td {padding-bottom: 9px;}
+.gr-table tr.gr-acc .gr-cell {padding-left: 50px;}
+.gr-num {flex: none; min-width: 58px; color: var(--gr-muted);}
+.gr-tag {font-size: 10.5px; font-weight: 600; color: var(--gr-accent); background: var(--gr-accent-soft); border-radius: 5px; padding: 0 6px; white-space: nowrap;}
+/* Sections Actif / Passif */
+.gr-app .gr-table tr.gr-section td {padding: 16px 12px 6px; border-top: 0; text-align: left; font-size: 11.5px; font-weight: 600; color: var(--gr-accent);}
+.gr-table tr.gr-section td span {display: inline-block; border-bottom: 2px solid var(--gr-accent); padding-bottom: 3px;}
+.gr-app .gr-table tr.gr-section + tr th, .gr-app .gr-table tr.gr-section + tr td {border-top-color: var(--gr-line-soft);}
+.gr-app .gr-table tr.gr-nomatch td {padding: 28px 16px; text-align: center; color: var(--gr-muted);}
+
+.gr-foot {display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--gr-line-soft); font-size: 11.5px; color: var(--gr-muted); background: var(--gr-hover);}
+
+@media (prefers-reduced-motion: reduce) {
+	.gr-app * {transition: none !important;}
+}
+@media print {
+	.gr-side, .gr-tools, .gr-head-acts {display: none !important;}
+	.gr-app .gr-table {min-width: 0;}
+	.gr-app .gr-table th, .gr-app .gr-table td {font-size: 9px; padding: 3px 5px;}
+	.gr-app .gr-table .gr-lab {position: static;}
+}
+
+/* ── Configuration ──────────────────────────────────────────────────────── */
 .gr-inline-button {margin: 8px 0 0 0 !important;}
 .gr-legacy-table {margin-top: 8px;}
 .gr-legacy-list {margin: 6px 0 0 0; padding-left: 18px; columns: 2;}
-
-@media (prefers-reduced-motion: reduce) {
-	.gr-table .gr-caret {transition: none;}
-}

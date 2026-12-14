@@ -1,5 +1,11 @@
 # GenRapports
 
+### 2.1.0
+* NEW - Nouvel écran des rapports, police Sora embarquée : paramètres en colonne, raccourcis de période, chiffres clés avec évolution mensuelle, recherche d'un groupe ou d'un compte, lignes à zéro masquées, sections Actif / Passif du bilan, totaux mis en avant
+* NEW - Les rapports s'affichent dès l'ouverture de la page (exercice en cours, comptes mouvementés)
+* NEW - Les balances clients et fournisseurs s'exportent depuis tous les rapports
+* FIX - Libellés des groupes : capitales, accents et apostrophes corrigés (« Résultat d'exploitation », « Excédent brut d'exploitation »...)
+
 ### 2.0.0
 Réécriture complète. Dolibarr 18 minimum.
 
